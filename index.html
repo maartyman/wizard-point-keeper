@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wizard Point Keeper</title>
+    <link rel="stylesheet" href="/src/index.css">
+  </head>
+  <body>
+    <div id="app">
+      <div class="app-header">
+        <h1>Wizard Point Keeper</h1>
+        <div style="display: flex; gap: 10px;">
+          <button id="end-game-btn" class="secondary" style="font-size: 0.8em; display: none;">End Game</button>
+          <button id="reset-game-btn" class="danger" style="font-size: 0.8em; display: none;">Reset Game</button>
+        </div>
+      </div>
+
+      <div id="setup-view">
+        <div class="card">
+          <h2>New Game</h2>
+          <div class="input-group">
+            <input type="text" id="player-name-input" placeholder="Enter player name">
+            <button id="add-player-btn">Add</button>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 16px;">
+            <label class="switch">
+              <input type="checkbox" id="strict-mode-toggle">
+              <span class="slider round"></span>
+            </label>
+            <span style="font-weight: 500;">Strict Mode</span>
+            <div class="tooltip">
+              <span class="tooltip-icon">?</span>
+              <span class="tooltip-text">In Strict Mode, the total number of bids cannot equal the number of cards dealt in the round.</span>
+            </div>
+          </div>
+
+          <ul id="player-list" class="player-list"></ul>
+          <button id="start-game-btn" style="display: none; width: 100%;">Start Game</button>
+        </div>
+
+        <div class="card" style="margin-top: 20px;">
+          <h2>Previous Games</h2>
+          <div id="history-list" class="history-list">
+            <!-- History items injected here -->
+          </div>
+        </div>
+      </div>
+
+      <div id="game-view" class="hidden">
+        <div class="card">
+          <div class="round-info">
+            <h3 id="round-title">Round 1</h3>
+            <span id="dealer-display" class="dealer-badge">Dealer: Player 1</span>
+          </div>
+
+          <div id="inputs-grid" class="inputs-grid"></div>
+
+          <div style="margin-top: 16px; text-align: right; font-weight: bold;">
+            Total: <span id="round-total-display">0</span>
+            <span id="strict-mode-warning" style="color: var(--error-color); display: none; margin-left: 10px;">Invalid Total (Strict Mode)</span>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
+            <button id="submit-round-btn">Submit</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 20px;">
+          <h3>Scoreboard</h3>
+          <div class="scoreboard-container">
+            <table id="scoreboard-table">
+              <thead>
+                <tr id="scoreboard-header-row">
+                  <th>Round</th>
+                  <!-- Player headers will be injected here -->
+                </tr>
+              </thead>
+              <tbody id="scoreboard-body">
+                <!-- Rows will be injected here -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/index.ts"></script>
+  </body>
+</html>
+
