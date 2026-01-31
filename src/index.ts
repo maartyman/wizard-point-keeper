@@ -9,14 +9,22 @@ let gameState: GameState = {
   maxRounds: 0,
   dealerIndex: 0,
   strictMode: false,
+  currentBids: {},
   phase: 'SETUP',
 };
 
 let currentBids: Record<string, number> = {};
+let editState: {
+  roundIndex: number;
+  mode: 'BIDS' | 'TRICKS';
+  savedCurrentBids: Record<string, number>;
+  savedInputs: Record<string, number>;
+} | null = null;
 
 // DOM Elements
 const setupView = document.getElementById('setup-view')!;
 const gameView = document.getElementById('game-view')!;
+const appEl = document.getElementById('app')!;
 const playerNameInput = document.getElementById('player-name-input') as HTMLInputElement;
 const addPlayerBtn = document.getElementById('add-player-btn')!;
 const playerListEl = document.getElementById('player-list')!;
@@ -29,7 +37,10 @@ const dealerDisplay = document.getElementById('dealer-display')!;
 const inputsGrid = document.getElementById('inputs-grid')!;
 const roundTotalDisplay = document.getElementById('round-total-display')!;
 const strictModeWarning = document.getElementById('strict-mode-warning')!;
+const tricksTotalWarning = document.getElementById('tricks-total-warning')!;
 const submitRoundBtn = document.getElementById('submit-round-btn') as HTMLButtonElement;
+const backToBidsBtn = document.getElementById('back-to-bids-btn') as HTMLButtonElement;
+const cancelEditBtn = document.getElementById('cancel-edit-btn') as HTMLButtonElement;
 const resetGameBtn = document.getElementById('reset-game-btn')!;
 const endGameBtn = document.getElementById('end-game-btn')!;
 
@@ -44,6 +55,11 @@ const STORAGE_KEY = 'wizard_game_state';
 const HISTORY_KEY = 'wizard_game_history';
 
 function saveGame() {
+  if (editState) {
+    gameState.currentBids = { ...editState.savedCurrentBids };
+  } else {
+    gameState.currentBids = { ...currentBids };
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
 }
 
@@ -61,9 +77,16 @@ function loadGame() {
           gameState.dealerIndex = 0;
         }
 
+        if (!gameState.currentBids) {
+          gameState.currentBids = {};
+        }
+        currentBids = { ...gameState.currentBids };
+
         if (gameState.phase !== 'SETUP') {
           setupView.classList.add('hidden');
           gameView.classList.remove('hidden');
+          appEl.classList.remove('setup-screen');
+          appEl.classList.add('game-screen');
           resetGameBtn.style.display = 'block';
 
           if (gameState.phase !== 'GAME_OVER') {
@@ -78,8 +101,13 @@ function loadGame() {
              roundTitle.textContent = 'Game Over';
              dealerDisplay.style.display = 'none';
              submitRoundBtn.style.display = 'none';
+             backToBidsBtn.style.display = 'none';
+             cancelEditBtn.style.display = 'none';
              endGameBtn.style.display = 'none';
           }
+        } else {
+          appEl.classList.remove('game-screen');
+          appEl.classList.add('setup-screen');
         }
       }
     } catch (e) {
@@ -156,17 +184,47 @@ endGameBtn.addEventListener('click', () => {
     gameState.phase = 'GAME_OVER';
     saveGame();
     saveToHistory();
+    if (editState) {
+      currentBids = editState.savedCurrentBids;
+      editState = null;
+    }
 
     inputsGrid.innerHTML = '';
     roundTitle.textContent = 'Game Over (Ended Early)';
     dealerDisplay.style.display = 'none';
     submitRoundBtn.style.display = 'none';
+    backToBidsBtn.style.display = 'none';
+    cancelEditBtn.style.display = 'none';
     endGameBtn.style.display = 'none';
   }
 });
 
+backToBidsBtn.addEventListener('click', () => {
+  const activePhase = getActivePhase();
+  if (activePhase !== 'TRICKS') {
+    return;
+  }
+
+  if (editState) {
+    editState.mode = 'BIDS';
+    renderRoundInput(currentBids);
+  } else {
+    gameState.phase = 'BIDDING';
+    saveGame();
+    renderRoundInput(currentBids);
+  }
+});
+
+cancelEditBtn.addEventListener('click', () => {
+  if (!editState) {
+    return;
+  }
+  cancelEdit();
+});
+
 // Initialize
 renderHistory();
+appEl.classList.add('setup-screen');
 loadGame();
 
 function renderPlayerList() {
@@ -224,15 +282,21 @@ function renderPlayerList() {
   });
 
   if (tempPlayers.length > 0) {
-    startGameBtn.style.display = 'block';
+    startGameBtn.style.display = (tempPlayers.length >= 3 && tempPlayers.length <= 6) ? 'block' : 'none';
   } else {
     startGameBtn.style.display = 'none';
   }
+
+  addPlayerBtn.toggleAttribute('disabled', tempPlayers.length >= 6);
 }
 
 addPlayerBtn.addEventListener('click', () => {
   const name = playerNameInput.value.trim();
   if (name) {
+    if (tempPlayers.length >= 6) {
+      alert('You can only have between 3 and 6 players.');
+      return;
+    }
     tempPlayers.push(name);
     playerNameInput.value = '';
     renderPlayerList();
@@ -270,12 +334,16 @@ startGameBtn.addEventListener('click', () => {
   gameState.maxRounds = maxRounds;
   gameState.dealerIndex = 0; // First player deals first
   gameState.strictMode = strictModeToggle.checked;
+  gameState.currentBids = {};
   gameState.phase = 'BIDDING';
+  currentBids = {};
 
   saveGame();
 
   setupView.classList.add('hidden');
   gameView.classList.remove('hidden');
+  appEl.classList.remove('setup-screen');
+  appEl.classList.add('game-screen');
   resetGameBtn.style.display = 'block';
   endGameBtn.style.display = 'block';
 
@@ -285,11 +353,149 @@ startGameBtn.addEventListener('click', () => {
 
 // Game Logic
 
-function initScoreboard() {
-  // Clear existing headers except "Round"
-  while (scoreboardHeaderRow.children.length > 1) {
-    scoreboardHeaderRow.removeChild(scoreboardHeaderRow.lastChild!);
+function getActivePhase(): GameState['phase'] {
+  if (editState) {
+    return editState.mode === 'BIDS' ? 'BIDDING' : 'TRICKS';
   }
+  return gameState.phase;
+}
+
+function getActiveRoundNumber(): number {
+  if (editState) {
+    return gameState.rounds[editState.roundIndex].roundNumber;
+  }
+  return gameState.currentRound;
+}
+
+function getDealerIndexForRound(roundNumber: number): number {
+  return (roundNumber - 1) % gameState.players.length;
+}
+
+function getDefaultPrefillValues(): Record<string, number> {
+  if (editState) {
+    const round = gameState.rounds[editState.roundIndex];
+    return editState.mode === 'BIDS' ? round.bids : round.tricks;
+  }
+
+  if (gameState.phase === 'BIDDING' && Object.keys(currentBids).length > 0) {
+    return currentBids;
+  }
+
+  return {};
+}
+
+function readInputValues() {
+  const inputs = inputsGrid.querySelectorAll('input');
+  const values: Record<string, number> = {};
+  let allValid = true;
+  const activePhase = getActivePhase();
+  const roundNumber = getActiveRoundNumber();
+
+  inputs.forEach(input => {
+    const val = parseInt(input.value);
+    const exceedsRound = activePhase === 'TRICKS' && val > roundNumber;
+    if (isNaN(val) || val < 0 || exceedsRound) {
+      allValid = false;
+    } else {
+      values[input.dataset.playerId!] = val;
+    }
+  });
+
+  return { values, allValid };
+}
+
+function collectDraftInputs(): Record<string, number> {
+  const inputs = inputsGrid.querySelectorAll('input');
+  const values: Record<string, number> = {};
+
+  inputs.forEach(input => {
+    const val = parseInt(input.value);
+    if (!isNaN(val) && val >= 0) {
+      values[input.dataset.playerId!] = val;
+    }
+  });
+
+  return values;
+}
+
+function recalculatePlayerTotals() {
+  gameState.players.forEach(player => {
+    player.score = 0;
+  });
+
+  gameState.rounds.forEach(round => {
+    gameState.players.forEach(player => {
+      player.score += round.scores[player.id] || 0;
+    });
+  });
+}
+
+function startEditRound(roundIndex: number) {
+  if (editState || gameState.phase === 'GAME_OVER' || gameState.phase === 'SETUP') {
+    return;
+  }
+
+  editState = {
+    roundIndex,
+    mode: 'BIDS',
+    savedCurrentBids: { ...currentBids },
+    savedInputs: collectDraftInputs()
+  };
+
+  currentBids = { ...gameState.rounds[roundIndex].bids };
+  renderRoundInput();
+  renderScoreboardBody();
+}
+
+function cancelEdit() {
+  if (!editState) {
+    return;
+  }
+
+  currentBids = editState.savedCurrentBids;
+  const restoreInputs = editState.savedInputs;
+  editState = null;
+
+  renderRoundInput(restoreInputs);
+  renderScoreboardBody();
+}
+
+function finishEditRound(trickValues: Record<string, number>) {
+  if (!editState) {
+    return;
+  }
+
+  const round = gameState.rounds[editState.roundIndex];
+  const roundScores: Record<string, number> = {};
+
+  gameState.players.forEach(player => {
+    const bid = currentBids[player.id];
+    const trickCount = trickValues[player.id];
+    const score = calculateScore(bid, trickCount);
+    roundScores[player.id] = score;
+  });
+
+  round.bids = { ...currentBids };
+  round.tricks = trickValues;
+  round.scores = roundScores;
+
+  recalculatePlayerTotals();
+  saveGame();
+
+  const restoreInputs = editState.savedInputs;
+  currentBids = editState.savedCurrentBids;
+  editState = null;
+
+  renderRoundInput(restoreInputs);
+  renderScoreboardBody();
+}
+
+function initScoreboard() {
+  scoreboardHeaderRow.innerHTML = '';
+
+  const roundHeader = document.createElement('th');
+  roundHeader.textContent = 'Round';
+  scoreboardHeaderRow.appendChild(roundHeader);
 
   gameState.players.forEach(p => {
     const th = document.createElement('th');
@@ -297,30 +503,46 @@ function initScoreboard() {
     scoreboardHeaderRow.appendChild(th);
   });
 
+  const editHeader = document.createElement('th');
+  editHeader.textContent = 'Edit';
+  scoreboardHeaderRow.appendChild(editHeader);
+
   renderScoreboardBody();
 }
 
-function renderRoundInput() {
+function renderRoundInput(prefillOverride?: Record<string, number>) {
   inputsGrid.innerHTML = '';
   roundTotalDisplay.textContent = '0';
   strictModeWarning.style.display = 'none';
+  tricksTotalWarning.style.display = 'none';
   submitRoundBtn.disabled = false;
 
-  const dealerName = gameState.players[gameState.dealerIndex].name;
+  const activePhase = getActivePhase();
+  const roundNumber = getActiveRoundNumber();
+  const dealerIndex = getDealerIndexForRound(roundNumber);
+  const dealerName = gameState.players[dealerIndex].name;
   dealerDisplay.textContent = `Dealer: ${dealerName}`;
   dealerDisplay.style.display = 'inline-block';
 
-  if (gameState.phase === 'BIDDING') {
-    roundTitle.textContent = `Round ${gameState.currentRound}: Enter Bids`;
-    submitRoundBtn.textContent = 'Submit Bids';
+  if (activePhase === 'BIDDING') {
+    roundTitle.textContent = editState
+      ? `Edit Round ${roundNumber}: Enter Bids`
+      : `Round ${roundNumber}: Enter Bids`;
+    submitRoundBtn.textContent = editState ? 'Save Bids' : 'Submit Bids';
   } else {
-    roundTitle.textContent = `Round ${gameState.currentRound}: Enter Tricks Taken`;
-    submitRoundBtn.textContent = 'Submit Tricks';
+    roundTitle.textContent = editState
+      ? `Edit Round ${roundNumber}: Enter Tricks Taken`
+      : `Round ${roundNumber}: Enter Tricks Taken`;
+    submitRoundBtn.textContent = editState ? 'Save Tricks' : 'Submit Tricks';
   }
+
+  backToBidsBtn.style.display = activePhase === 'TRICKS' ? 'inline-block' : 'none';
+  cancelEditBtn.style.display = editState ? 'inline-block' : 'none';
 
   // Reorder inputs: Start from player AFTER dealer, wrap around, end with dealer
   const playerCount = gameState.players.length;
-  const startIndex = (gameState.dealerIndex + 1) % playerCount;
+  const startIndex = (dealerIndex + 1) % playerCount;
+  const prefillValues = prefillOverride ?? getDefaultPrefillValues();
 
   for (let i = 0; i < playerCount; i++) {
     const playerIndex = (startIndex + i) % playerCount;
@@ -332,7 +554,7 @@ function renderRoundInput() {
     const label = document.createElement('label');
     label.textContent = player.name;
 
-    if (gameState.phase === 'TRICKS' && currentBids[player.id] !== undefined) {
+    if (activePhase === 'TRICKS' && currentBids[player.id] !== undefined) {
       const bidSpan = document.createElement('span');
       bidSpan.style.fontSize = '0.8em';
       bidSpan.style.color = '#888';
@@ -344,7 +566,9 @@ function renderRoundInput() {
     const input = document.createElement('input');
     input.type = 'number';
     input.min = '0';
-    input.value = '0';
+    input.max = roundNumber.toString();
+    const prefill = prefillValues[player.id];
+    input.value = typeof prefill === 'number' ? prefill.toString() : '0';
     input.dataset.playerId = player.id;
 
     // Auto-focus first input
@@ -381,58 +605,69 @@ function updateTotalSum() {
   roundTotalDisplay.textContent = total.toString();
 
   // Strict Mode Validation (Only applies during BIDDING)
-  if (gameState.phase === 'BIDDING' && gameState.strictMode) {
-    const cardsDealt = gameState.currentRound;
+  const activePhase = getActivePhase();
+  const cardsDealt = getActiveRoundNumber();
+  roundTotalDisplay.style.color = 'inherit';
+  strictModeWarning.style.display = 'none';
+  tricksTotalWarning.style.display = 'none';
+  submitRoundBtn.disabled = false;
+
+  if (activePhase === 'BIDDING' && gameState.strictMode) {
     if (total === cardsDealt) {
       roundTotalDisplay.style.color = 'var(--error-color)';
       strictModeWarning.style.display = 'inline';
       submitRoundBtn.disabled = true;
-    } else {
-      roundTotalDisplay.style.color = 'inherit';
-      strictModeWarning.style.display = 'none';
-      submitRoundBtn.disabled = false;
     }
-  } else if (gameState.phase === 'TRICKS') {
-      // In TRICKS phase, total must equal round number (cards dealt)
-      // Unless someone played wrong, but usually it should match.
-      // However, standard Wizard rules don't strictly enforce this in the app usually,
-      // but it's good to show.
-      // Let's just show the sum for now as requested.
-      roundTotalDisplay.style.color = 'inherit';
-      strictModeWarning.style.display = 'none';
-      submitRoundBtn.disabled = false;
-  } else {
-      roundTotalDisplay.style.color = 'inherit';
-      strictModeWarning.style.display = 'none';
-      submitRoundBtn.disabled = false;
+    return;
+  }
+
+  if (activePhase === 'TRICKS') {
+    if (total !== cardsDealt) {
+      roundTotalDisplay.style.color = 'var(--error-color)';
+      tricksTotalWarning.textContent = `Total must equal ${cardsDealt}`;
+      tricksTotalWarning.style.display = 'inline';
+      submitRoundBtn.disabled = true;
+    }
   }
 }
 
 submitRoundBtn.addEventListener('click', () => {
-  const inputs = inputsGrid.querySelectorAll('input');
-  const values: Record<string, number> = {};
-  let allValid = true;
-
-  inputs.forEach(input => {
-    const val = parseInt(input.value);
-    if (isNaN(val) || val < 0) {
-      allValid = false;
-    } else {
-      values[input.dataset.playerId!] = val;
-    }
-  });
-
+  const { values, allValid } = readInputValues();
   if (!allValid) {
     alert('Please enter valid numbers for all players.');
     return;
   }
 
-  if (gameState.phase === 'BIDDING') {
+  const activePhase = getActivePhase();
+  if (activePhase === 'SETUP' || activePhase === 'GAME_OVER') {
+    return;
+  }
+
+  const roundNumber = getActiveRoundNumber();
+  if (activePhase === 'TRICKS') {
+    const totalTricks = Object.values(values).reduce((sum, val) => sum + val, 0);
+    if (totalTricks !== roundNumber) {
+      alert(`Total tricks must equal ${roundNumber}.`);
+      return;
+    }
+  }
+
+  if (activePhase === 'BIDDING') {
     currentBids = values;
-    gameState.phase = 'TRICKS';
-    saveGame();
-    renderRoundInput();
+    if (editState) {
+      editState.mode = 'TRICKS';
+      renderRoundInput();
+    } else {
+      gameState.phase = 'TRICKS';
+      saveGame();
+      renderRoundInput();
+    }
   } else {
+    if (editState) {
+      finishEditRound(values);
+      return;
+    }
+
     // Calculate scores
     const roundScores: Record<string, number> = {};
 
@@ -465,6 +700,8 @@ submitRoundBtn.addEventListener('click', () => {
       roundTitle.textContent = 'Game Over';
       dealerDisplay.style.display = 'none';
       submitRoundBtn.style.display = 'none';
+      backToBidsBtn.style.display = 'none';
+      cancelEditBtn.style.display = 'none';
       endGameBtn.style.display = 'none';
     } else {
       gameState.currentRound++;
@@ -514,6 +751,16 @@ function renderScoreboardBody() {
       tr.appendChild(td);
     });
 
+    const editTd = document.createElement('td');
+    const editBtn = document.createElement('button');
+    editBtn.className = 'edit-round-btn secondary';
+    const isEditingRow = !!editState && editState.roundIndex === idx;
+    editBtn.textContent = isEditingRow ? 'Editing' : 'Edit';
+    editBtn.disabled = !!editState || gameState.phase === 'GAME_OVER';
+    editBtn.onclick = () => startEditRound(idx);
+    editTd.appendChild(editBtn);
+    tr.appendChild(editTd);
+
     scoreboardBody.appendChild(tr);
   });
 
@@ -530,6 +777,9 @@ function renderScoreboardBody() {
     td.textContent = p.score.toString();
     totalRow.appendChild(td);
   });
+
+  const totalEditCell = document.createElement('td');
+  totalRow.appendChild(totalEditCell);
 
   scoreboardBody.appendChild(totalRow);
 }

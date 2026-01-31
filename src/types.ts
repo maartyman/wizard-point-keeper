@@ -18,6 +18,7 @@ export interface GameState {
   maxRounds: number;
   dealerIndex: number;
   strictMode: boolean;
+  currentBids?: Record<string, number>;
   phase: 'SETUP' | 'BIDDING' | 'TRICKS' | 'GAME_OVER';
 }
 
@@ -27,4 +28,3 @@ export interface GameHistoryItem {
   players: string[];
   winner: string;
 }
-

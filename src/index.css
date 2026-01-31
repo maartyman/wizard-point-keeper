@@ -25,10 +25,18 @@ body {
 
 #app {
   width: 100%;
-  max-width: 800px;
+  max-width: 480px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+#app.setup-screen {
+  max-width: 330px;
+}
+
+#app.game-screen {
+  max-width: 480px;
 }
 
 h1, h2, h3 {
@@ -75,6 +83,10 @@ button.danger {
   background-color: var(--error-color);
 }
 
+button.danger:hover {
+  background-color: #b84f61;
+}
+
 input {
   background-color: #2c2c2c;
   border: 1px solid var(--border-color);
@@ -102,10 +114,48 @@ input:focus {
 
 /* Header */
 .app-header {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
+  gap: 10px;
   margin-bottom: 10px;
+}
+
+.header-left,
+.header-right {
+  display: flex;
+  align-items: center;
+}
+
+.header-left {
+  justify-content: flex-start;
+}
+
+.header-right {
+  justify-content: flex-end;
+}
+
+.app-title {
+  text-align: center;
+  margin: 0;
+}
+
+.header-btn {
+  font-size: 0.8em;
+}
+
+.title-short {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .title-full {
+    display: none;
+  }
+
+  .title-short {
+    display: inline;
+  }
 }
 
 /* Setup */
@@ -116,6 +166,7 @@ input:focus {
 
 .input-group input {
   flex: 1;
+  min-width: 10px;
 }
 
 .player-list {
@@ -195,6 +246,21 @@ input:focus {
   box-sizing: border-box;
 }
 
+/* Round Actions */
+.round-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.round-actions-left {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Scoreboard */
 .scoreboard-container {
   overflow-x: auto;
@@ -241,6 +307,16 @@ tr:last-child td {
 .total-row {
   background-color: rgba(255, 255, 255, 0.05);
   font-weight: bold;
+}
+
+.edit-round-btn {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.edit-round-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* History */

@@ -9,10 +9,15 @@
   <body>
     <div id="app">
       <div class="app-header">
-        <h1>Wizard Point Keeper</h1>
-        <div style="display: flex; gap: 10px;">
-          <button id="end-game-btn" class="secondary" style="font-size: 0.8em; display: none;">End Game</button>
-          <button id="reset-game-btn" class="danger" style="font-size: 0.8em; display: none;">Reset Game</button>
+        <div class="header-left">
+          <button id="reset-game-btn" class="danger header-btn" style="display: none;">Home</button>
+        </div>
+        <h1 class="app-title">
+          <span class="title-full">Wizard Point Keeper</span>
+          <span class="title-short">WPK</span>
+        </h1>
+        <div class="header-right">
+          <button id="end-game-btn" class="secondary header-btn" style="display: none;">End Game</button>
         </div>
       </div>
 
@@ -60,9 +65,14 @@
           <div style="margin-top: 16px; text-align: right; font-weight: bold;">
             Total: <span id="round-total-display">0</span>
             <span id="strict-mode-warning" style="color: var(--error-color); display: none; margin-left: 10px;">Invalid Total (Strict Mode)</span>
+            <span id="tricks-total-warning" style="color: var(--error-color); display: none; margin-left: 10px;">Total must equal tricks this round</span>
           </div>
 
-          <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
+          <div class="round-actions">
+            <div class="round-actions-left">
+              <button id="back-to-bids-btn" class="secondary" style="display: none;">Back to Bids</button>
+              <button id="cancel-edit-btn" class="secondary" style="display: none;">Cancel Edit</button>
+            </div>
             <button id="submit-round-btn">Submit</button>
           </div>
         </div>
@@ -88,4 +98,3 @@
     <script type="module" src="/src/index.ts"></script>
   </body>
 </html>
-
